@@ -114,6 +114,30 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<void> _confirmarQuitar(Pessoa p) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('QUITAR DÍVIDAS DE ${p.nome.toUpperCase()}?',
+            style: GoogleFonts.anton(letterSpacing: 2)),
+        content: Text(
+          'Marca todas as dívidas em aberto (${_moeda.format(p.saldoTotal)}) como pagas.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('CANCELAR')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('QUITAR TUDO'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await DatabaseHelper.instance.quitarTodasDividasDaPessoa(p.id);
+      _carregar();
+    }
+  }
+
   Future<void> _abrirHistorico(Pessoa p) async {
     await Navigator.push(
       context,
@@ -205,6 +229,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     onTap: () => _abrirHistorico(lista[i]),
                     onEdit: () => _editarNome(lista[i]),
                     onDelete: () => _confirmarDeletar(lista[i]),
+                    onQuitar: () => _confirmarQuitar(lista[i]),
                   ),
                 ),
               ),
@@ -332,12 +357,14 @@ class _PessoaTile extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
+  final VoidCallback onQuitar;
   const _PessoaTile({
     required this.pessoa,
     required this.moeda,
     required this.onTap,
     required this.onEdit,
     required this.onDelete,
+    required this.onQuitar,
   });
 
   @override
@@ -401,6 +428,13 @@ class _PessoaTile extends StatelessWidget {
                               letterSpacing: -0.5,
                             ),
                           ),
+                        ),
+                      if (devendo)
+                        IconButton(
+                          icon: const Icon(Icons.check_circle_outline,
+                              color: AppColors.accent, size: 20),
+                          tooltip: 'QUITAR DÍVIDAS',
+                          onPressed: onQuitar,
                         ),
                       IconButton(
                         icon: const Icon(Icons.edit_outlined, color: AppColors.accent, size: 18),

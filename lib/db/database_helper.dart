@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:uuid/uuid.dart';
 import '../models/pessoa.dart';
 import '../models/conta.dart';
 import '../models/divida.dart';
@@ -291,6 +292,48 @@ class DatabaseHelper {
     );
   }
 
+  Future<void> deletarDivida(String dividaId) async {
+    final database = await db;
+    await database.delete('dividas', where: 'id = ?', whereArgs: [dividaId]);
+  }
+
+  Future<void> deletarDividas(List<String> dividaIds) async {
+    if (dividaIds.isEmpty) return;
+    final database = await db;
+    final placeholders = List.filled(dividaIds.length, '?').join(',');
+    await database.delete('dividas',
+        where: 'id IN ($placeholders)', whereArgs: dividaIds);
+  }
+
+  /// Lança várias dívidas avulsas para uma única pessoa, cada uma em sua
+  /// própria conta (descrição + valor), sem envolver rateio com terceiros.
+  Future<void> lancarDividasAvulsas({
+    required String pessoaId,
+    required List<({String descricao, double valor})> itens,
+  }) async {
+    if (itens.isEmpty) return;
+    final database = await db;
+    await database.transaction((tx) async {
+      for (final item in itens) {
+        if (item.valor <= 0 || item.descricao.trim().isEmpty) continue;
+        final conta = Conta(
+          id: const Uuid().v4(),
+          descricao: item.descricao.trim(),
+          valorTotal: item.valor,
+          data: DateTime.now(),
+        );
+        await tx.insert('contas', conta.toMap());
+        final divida = Divida(
+          id: '${conta.id}_$pessoaId',
+          contaId: conta.id,
+          pessoaId: pessoaId,
+          valor: item.valor,
+        );
+        await tx.insert('dividas', divida.toMap());
+      }
+    });
+  }
+
   /// Marca a dívida como totalmente paga (atalho).
   Future<void> quitarDivida(String dividaId) async {
     final database = await db;
@@ -299,5 +342,15 @@ class DatabaseHelper {
       SET valor_pago = valor, pago = 1, data_pagamento = ?
       WHERE id = ?
     ''', [DateTime.now().toIso8601String(), dividaId]);
+  }
+
+  /// Marca todas as dívidas em aberto de uma pessoa como totalmente pagas.
+  Future<void> quitarTodasDividasDaPessoa(String pessoaId) async {
+    final database = await db;
+    await database.rawUpdate('''
+      UPDATE dividas
+      SET valor_pago = valor, pago = 1, data_pagamento = ?
+      WHERE pessoa_id = ? AND valor_pago < valor
+    ''', [DateTime.now().toIso8601String(), pessoaId]);
   }
 }
