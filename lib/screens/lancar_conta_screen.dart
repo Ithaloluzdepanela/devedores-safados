@@ -307,7 +307,58 @@ class _LancarContaScreenState extends State<LancarContaScreen> {
                   ),
                 ),
                 const SizedBox(height: 24),
-                _CampoLabel(label: 'QUEM DIVIDE'),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    _CampoLabel(label: 'QUEM DIVIDE'),
+                    InkWell(
+                      onTap: () => setState(() {
+                        final todasSelecionadas =
+                            _selecionadas.length == _pessoas.length;
+                        if (todasSelecionadas) {
+                          for (final p in _pessoas) {
+                            _valorPorPessoa[p.id]!.text = '';
+                          }
+                          _selecionadas.clear();
+                        } else {
+                          _selecionadas
+                              .addAll(_pessoas.map((p) => p.id));
+                        }
+                        _recalcularDivisaoIgual();
+                      }),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Checkbox(
+                            value: _pessoas.isNotEmpty &&
+                                _selecionadas.length == _pessoas.length,
+                            onChanged: (v) => setState(() {
+                              if (v == true) {
+                                _selecionadas
+                                    .addAll(_pessoas.map((p) => p.id));
+                              } else {
+                                for (final p in _pessoas) {
+                                  _valorPorPessoa[p.id]!.text = '';
+                                }
+                                _selecionadas.clear();
+                              }
+                              _recalcularDivisaoIgual();
+                            }),
+                          ),
+                          Text(
+                            'TODOS',
+                            style: GoogleFonts.jetBrainsMono(
+                              color: AppColors.inkDim,
+                              fontSize: 11,
+                              letterSpacing: 2,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 8),
                 ..._pessoas.map((p) {
                   final sel = _selecionadas.contains(p.id);

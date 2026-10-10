@@ -2,7 +2,7 @@
 ; Compile with: "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" setup.iss
 
 #define MyAppName "Devedores Safados"
-#define MyAppVersion "1.0.2"
+#define MyAppVersion "1.0.5"
 #define MyAppPublisher "Ithalo Santana"
 #define MyAppExeName "devedores_safados.exe"
 #define MyAppId "{{A1B2C3D4-5E6F-4A7B-8C9D-EF0123456789}"

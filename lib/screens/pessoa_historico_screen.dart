@@ -179,6 +179,127 @@ class _PessoaHistoricoScreenState extends State<PessoaHistoricoScreen> {
     _carregar();
   }
 
+  Future<void> _exportarResumo() async {
+    final lista =
+        await DatabaseHelper.instance.listarDividasDaPessoa(widget.pessoa.id);
+    final pendentes = lista.where((d) {
+      final v = (d['valor'] as num).toDouble();
+      final p = (d['valor_pago'] as num).toDouble();
+      return p < v - 0.001;
+    }).toList();
+
+    if (pendentes.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('NENHUMA DÍVIDA EM ABERTO PARA EXPORTAR.')),
+      );
+      return;
+    }
+
+    final buf = StringBuffer();
+    buf.writeln('RESUMO DE DÍVIDAS — ${widget.pessoa.nome.toUpperCase()}');
+    buf.writeln(_data.format(DateTime.now()));
+    buf.writeln();
+
+    double total = 0;
+    for (final d in pendentes) {
+      final valor = (d['valor'] as num).toDouble();
+      final pago = (d['valor_pago'] as num).toDouble();
+      final restante = valor - pago;
+      total += restante;
+      final descricao = (d['conta_descricao'] as String).toUpperCase();
+      buf.writeln('• $descricao — ${_moeda.format(restante)}');
+    }
+
+    buf.writeln();
+    buf.writeln('TOTAL EM ABERTO: ${_moeda.format(total)}');
+
+    final texto = buf.toString();
+    await Clipboard.setData(ClipboardData(text: texto));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('RESUMO COPIADO PARA A ÁREA DE TRANSFERÊNCIA.')),
+    );
+  }
+
+  Future<void> _dialogAbaterTotal(double totalAberto) async {
+    final ctrl = TextEditingController();
+
+    final valor = await showDialog<double>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          'ABATER DO TOTAL',
+          style: GoogleFonts.anton(letterSpacing: 2),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _KV(k: 'EM ABERTO', v: _moeda.format(totalAberto), highlight: true),
+            const SizedBox(height: 16),
+            Text(
+              'O valor é distribuído automaticamente entre as dívidas '
+              'em aberto, da mais antiga para a mais nova.',
+              style: GoogleFonts.jetBrainsMono(
+                color: AppColors.inkDim,
+                fontSize: 11,
+                letterSpacing: 0.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: ctrl,
+              autofocus: true,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+              ],
+              style: GoogleFonts.jetBrainsMono(
+                  color: AppColors.accent,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 18),
+              decoration: const InputDecoration(
+                labelText: 'VALOR A ABATER',
+                prefixText: 'R\$ ',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('CANCELAR'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final v = double.tryParse(ctrl.text.replaceAll(',', '.')) ?? 0;
+              Navigator.pop(ctx, v);
+            },
+            child: const Text('ABATER'),
+          ),
+        ],
+      ),
+    );
+
+    if (valor == null || valor <= 0) return;
+
+    final sobrou = await DatabaseHelper.instance
+        .abaterValorDaPessoa(widget.pessoa.id, valor);
+    _carregar();
+
+    if (sobrou > 0.001 && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'ABATIDO O TOTAL EM ABERTO. SOBRARAM ${_moeda.format(sobrou)} NÃO APLICADOS.',
+          ),
+        ),
+      );
+    }
+  }
+
   Future<void> _desfazer(String id) async {
     await DatabaseHelper.instance.desfazerPagamento(id);
     _carregar();
@@ -328,6 +449,11 @@ class _PessoaHistoricoScreenState extends State<PessoaHistoricoScreen> {
               title: Text(widget.pessoa.nome.toUpperCase()),
               actions: [
                 IconButton(
+                  icon: const Icon(Icons.ios_share),
+                  tooltip: 'EXPORTAR RESUMO',
+                  onPressed: _exportarResumo,
+                ),
+                IconButton(
                   icon: const Icon(Icons.playlist_add),
                   tooltip: 'ADICIONAR DÍVIDAS',
                   onPressed: _adicionarMultiplas,
@@ -366,28 +492,40 @@ class _PessoaHistoricoScreenState extends State<PessoaHistoricoScreen> {
                 width: double.infinity,
                 padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
                 color: AppColors.bg,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Text(
-                      devendo ? 'EM ABERTO' : 'QUITADO',
-                      style: GoogleFonts.jetBrainsMono(
-                        color: AppColors.inkDim,
-                        fontSize: 11,
-                        letterSpacing: 3,
-                        fontWeight: FontWeight.w700,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            devendo ? 'EM ABERTO' : 'QUITADO',
+                            style: GoogleFonts.jetBrainsMono(
+                              color: AppColors.inkDim,
+                              fontSize: 11,
+                              letterSpacing: 3,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            _moeda.format(aberto),
+                            style: GoogleFonts.jetBrainsMono(
+                              color: devendo ? AppColors.accent : AppColors.ink,
+                              fontSize: 44,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -1.5,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      _moeda.format(aberto),
-                      style: GoogleFonts.jetBrainsMono(
-                        color: devendo ? AppColors.accent : AppColors.ink,
-                        fontSize: 44,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -1.5,
+                    if (devendo)
+                      FilledButton(
+                        onPressed: () => _dialogAbaterTotal(aberto),
+                        child: const Text('ABATER'),
                       ),
-                    ),
                   ],
                 ),
               ),

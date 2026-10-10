@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../db/database_helper.dart';
 import '../models/pessoa.dart';
 import '../theme.dart';
+import 'auditoria_screen.dart';
 import 'historico_geral_screen.dart';
 import 'lancar_conta_screen.dart';
 import 'pessoa_historico_screen.dart';
@@ -198,6 +199,15 @@ class _HomeScreenState extends State<HomeScreen> {
             onPressed: () async {
               await Navigator.push(context,
                   MaterialPageRoute(builder: (_) => const HistoricoGeralScreen()));
+              _carregar();
+            },
+          ),
+          IconButton(
+            icon: const Icon(Icons.fact_check_outlined),
+            tooltip: 'AUDITORIA',
+            onPressed: () async {
+              await Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const AuditoriaScreen()));
               _carregar();
             },
           ),
